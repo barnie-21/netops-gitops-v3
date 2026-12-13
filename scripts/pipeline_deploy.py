@@ -48,7 +48,7 @@ def checks(label: str, health_only: bool) -> bool:
     log(f"checks ({label}): {summary}")
     for ln in r.stdout.splitlines():
         if ln.startswith("FAILED"):
-            log(f"  ❌ {ln.split(' - ')[0].replace('FAILED ', '')}")
+            log(f"  FAILED: {ln.split(' - ')[0].replace('FAILED ', '')}")
     return r.returncode == 0
 
 
@@ -107,11 +107,11 @@ def main() -> int:
     if ok:
         for d in devices:
             eapi.save(host[d])
-        log("✅ all sites verified on the live network - saved to startup-config")
-        write_report("🚀 Deploy succeeded")
+        log("all sites verified on the live network - saved to startup-config")
+        write_report("Deploy succeeded")
         return 0
 
-    log("⏪ rolling back every router")
+    log("rolling back every router")
     for d in pending:
         try:
             eapi.abort(host[d], session)
@@ -126,8 +126,8 @@ def main() -> int:
     log("configure replace from checkpoint done on all routers")
     time.sleep(15)
     healthy = checks("after rollback", health_only=False)
-    log("network restored to the pre-deploy state" if healthy else "⚠️ network still unhealthy after rollback")
-    write_report("⏪ Deploy failed checks - automatically rolled back")
+    log("network restored to the pre-deploy state" if healthy else "WARNING: network still unhealthy after rollback")
+    write_report("Deploy failed checks - automatically rolled back")
     return 1
 
 
