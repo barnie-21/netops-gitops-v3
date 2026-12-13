@@ -1,0 +1,19 @@
+---
+# Routing policy: what we accept from and advertise to the outside.
+# Prefix-list entries: "<prefix>" optionally followed by "le N" / "ge N".
+prefix_lists:
+  PUBLIC: ["198.51.100.0/24"]              # the only prefix the world may learn from us
+  DEFAULT-ONLY: ["0.0.0.0/0"]              # from the ISPs we accept a default route, nothing else
+  BRANCHES: ["10.16.0.0/12 le 24"]         # from the WAN we accept branch user ranges only
+
+route_maps:
+  ISP-OUT:                                 # anti-route-leak: never advertise private space
+    - {seq: 10, action: permit, match_prefix_list: PUBLIC}
+  ISP1-IN:                                 # isp1 is the primary internet path
+    - {seq: 10, action: permit, match_prefix_list: DEFAULT-ONLY, set_local_preference: 200}
+  ISP2-IN:                                 # isp2 is the backup
+    - {seq: 10, action: permit, match_prefix_list: DEFAULT-ONLY, set_local_preference: 100}
+  WAN-OUT:                                 # branches learn the web DMZ only
+    - {seq: 10, action: permit, match_prefix_list: PUBLIC}
+  WAN-IN:
+    - {seq: 10, action: permit, match_prefix_list: BRANCHES}

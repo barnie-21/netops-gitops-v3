@@ -1,0 +1,12 @@
+---
+extends: default
+ignore: |
+  build/
+  lab/clab-*/
+rules:
+  line-length:
+    max: 140
+  braces:
+    max-spaces-inside: 1
+  truthy:
+    check-keys: false

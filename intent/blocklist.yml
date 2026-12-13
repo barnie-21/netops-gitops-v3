@@ -1,0 +1,7 @@
+---
+# Dynamic blocks opened by scripts/siem/siem_block.py (stretch goal). Do not hand-edit in normal use.
+# Rendered as deny lines at the top of `acl`, seq 10..990. Expired entries are skipped at render
+# time and removed by scripts/siem/expire_blocks.py (scheduled workflow).
+acl: INTERNET-IN
+max_blocks: 99
+blocks: []

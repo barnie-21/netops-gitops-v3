@@ -1,0 +1,116 @@
+---
+# Source of truth v3: three sites, the routers the pipeline manages, and their routing.
+# External routers (ISPs, WAN carrier) are listed at the end: we don't manage them, but
+# Batfish needs their configs to simulate BGP end to end.
+
+mgmt:
+  vrf: MGMT
+  gateway: 172.30.32.1      # Containerlab mgmt bridge "netops3-mgmt"
+  prefix_len: 24
+
+ospf:
+  process_id: 1
+  area: 0.0.0.0
+
+# deploy_order: the canary order. Branches go first; HQ (the riskiest site) goes last.
+sites:
+  branch1: {description: "Branch office 1", deploy_order: 1}
+  branch2: {description: "Branch office 2", deploy_order: 2}
+  hq: {description: "Headquarters: internet edge, redundant core, data center", deploy_order: 3}
+
+devices:
+  # ---------------- HQ ----------------
+  hq-edge:
+    site: hq
+    mgmt_ip: 172.30.32.11
+    loopback: 10.255.0.1/32
+    interfaces:
+      Ethernet1: {ip: 192.0.2.0/31, description: "to isp1"}
+      Ethernet2: {ip: 192.0.2.2/31, description: "to isp2"}
+      Ethernet3: {ip: 10.0.0.0/31, description: "to hq-core1", ospf: p2p}
+      Ethernet4: {ip: 10.0.0.2/31, description: "to hq-core2", ospf: p2p}
+    ospf_default_originate: true          # hand the ISPs' default route to the rest of HQ
+    bgp:
+      asn: 65000
+      networks: [198.51.100.0/24]          # the public web (DMZ) prefix
+      neighbors:
+        - {ip: 192.0.2.1, remote_as: 65101, description: isp1, route_map_in: ISP1-IN, route_map_out: ISP-OUT}
+        - {ip: 192.0.2.3, remote_as: 65102, description: isp2, route_map_in: ISP2-IN, route_map_out: ISP-OUT}
+
+  hq-core1:
+    site: hq
+    mgmt_ip: 172.30.32.12
+    loopback: 10.255.0.2/32
+    interfaces:
+      Ethernet1: {ip: 10.0.0.1/31, description: "to hq-edge", ospf: p2p}
+      Ethernet2: {ip: 10.0.0.4/31, description: "to hq-dc", ospf: p2p}
+      Ethernet3: {ip: 10.0.0.8/31, description: "to hq-core2", ospf: p2p}
+      Ethernet4: {ip: 172.16.0.0/31, description: "to wan"}
+    ospf_redistribute_bgp: true            # branch routes from the WAN -> OSPF
+    bgp:
+      asn: 65000
+      distance_ebgp: 20                    # prefer eBGP over OSPF externals (no redistribution loop)
+      networks: [198.51.100.0/24]
+      neighbors:
+        - {ip: 172.16.0.1, remote_as: 65500, description: wan, route_map_in: WAN-IN, route_map_out: WAN-OUT}
+
+  hq-core2:
+    site: hq
+    mgmt_ip: 172.30.32.13
+    loopback: 10.255.0.3/32
+    interfaces:
+      Ethernet1: {ip: 10.0.0.3/31, description: "to hq-edge", ospf: p2p}
+      Ethernet2: {ip: 10.0.0.6/31, description: "to hq-dc", ospf: p2p}
+      Ethernet3: {ip: 10.0.0.9/31, description: "to hq-core1", ospf: p2p}
+      Ethernet4: {ip: 172.16.0.2/31, description: "to wan"}
+    ospf_redistribute_bgp: true
+    bgp:
+      asn: 65000
+      distance_ebgp: 20
+      networks: [198.51.100.0/24]
+      neighbors:
+        - {ip: 172.16.0.3, remote_as: 65500, description: wan, route_map_in: WAN-IN, route_map_out: WAN-OUT}
+
+  hq-dc:
+    site: hq
+    mgmt_ip: 172.30.32.14
+    loopback: 10.255.0.4/32
+    interfaces:
+      Ethernet1: {ip: 10.0.0.5/31, description: "to hq-core1", ospf: p2p}
+      Ethernet2: {ip: 10.0.0.7/31, description: "to hq-core2", ospf: p2p}
+      Ethernet3: {ip: 198.51.100.1/24, description: "web (DMZ) segment", ospf: passive}
+      Ethernet4: {ip: 10.10.20.1/24, description: "app segment", ospf: passive}
+      Ethernet5: {ip: 10.10.30.1/24, description: "db segment", ospf: passive}
+
+  # ---------------- Branches ----------------
+  br1:
+    site: branch1
+    mgmt_ip: 172.30.32.15
+    loopback: 10.255.1.1/32
+    interfaces:
+      Ethernet1: {ip: 172.16.1.1/31, description: "to wan"}
+      Ethernet2: {ip: 10.20.1.1/24, description: "branch1 users"}
+    bgp:
+      asn: 65001
+      networks: [10.20.1.0/24]
+      neighbors:
+        - {ip: 172.16.1.0, remote_as: 65500, description: wan}
+
+  br2:
+    site: branch2
+    mgmt_ip: 172.30.32.16
+    loopback: 10.255.2.1/32
+    interfaces:
+      Ethernet1: {ip: 172.16.2.1/31, description: "to wan"}
+      Ethernet2: {ip: 10.30.1.1/24, description: "branch2 users"}
+    bgp:
+      asn: 65002
+      networks: [10.30.1.0/24]
+      neighbors:
+        - {ip: 172.16.2.0, remote_as: 65500, description: wan}
+
+# Not managed by the pipeline (other companies' routers). Static configs in lab/external/.
+external:
+  isp1: {mgmt_ip: 172.30.32.21, config: lab/external/isp1.cfg}
+  isp2: {mgmt_ip: 172.30.32.22, config: lab/external/isp2.cfg}
+  wan: {mgmt_ip: 172.30.32.23, config: lab/external/wan.cfg}

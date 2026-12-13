@@ -1,0 +1,10 @@
+---
+# Never auto-block these, whatever the SIEM says. Checked three times:
+#   scripts/siem/siem_block.py (refuses), scripts/render.py (lint fails), Batfish (test fails).
+allowlist:
+  - {prefix: 203.0.113.50/32, owner: "monitoring / uptime checks"}
+  - {prefix: 203.0.113.53/32, owner: "upstream DNS"}
+  - {prefix: 203.0.113.123/32, owner: "NTP"}
+  - {prefix: 203.0.113.64/28, owner: "partner VPN egress (shared IP - blocking hits many users)"}
+  - {prefix: 10.0.0.0/8, owner: "internal"}
+  - {prefix: 172.30.32.0/24, owner: "management network"}

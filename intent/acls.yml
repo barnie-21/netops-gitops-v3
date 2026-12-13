@@ -1,0 +1,86 @@
+---
+# ACL intent v3. Stateless ingress ACLs; one ACL can sit on several interfaces.
+#
+# Policy:
+#   internet  -> web (DMZ)  tcp/80, tcp/443, icmp
+#   branches  -> web        tcp/80, tcp/443, icmp     (over the WAN, never the internet)
+#   web       -> app        tcp/8080
+#   app       -> db         tcp/5432
+#   branch1 <-> branch2     denied (no lateral movement between offices)
+#   nothing reaches app/db from outside the data center; the internet never reaches a branch
+#
+# src/dst: "any", "zone:<name>" (inventory/zones.yml) or a CIDR.
+
+acls:
+  # ---- hq-edge: traffic arriving from either ISP ----
+  # seq 10-990 are reserved for SIEM blocks (intent/blocklist.yml), rendered in automatically
+  - name: INTERNET-IN
+    device: hq-edge
+    interfaces: [Ethernet1, Ethernet2]
+    rules:
+      - {seq: 1010, action: permit, protocol: tcp, src: 192.0.2.0/29, dst: 192.0.2.0/29, remark: "BGP with the ISPs"}
+      - {seq: 1020, action: permit, protocol: tcp, dst: zone:web, dst_port: 80, remark: "http to web"}
+      - {seq: 1030, action: permit, protocol: tcp, dst: zone:web, dst_port: 443, remark: "https to web"}
+      - {seq: 1040, action: permit, protocol: icmp, dst: zone:web}
+      - {seq: 2000, action: deny, protocol: ip}
+
+  # ---- hq-dc: traffic arriving from either core (second layer) ----
+  - name: DC-IN
+    device: hq-dc
+    interfaces: [Ethernet1, Ethernet2]
+    rules:
+      - {seq: 10, action: permit, protocol: ospf, src: 10.0.0.0/24, dst: 224.0.0.0/24, remark: "OSPF multicast"}
+      - {seq: 15, action: permit, protocol: ospf, src: 10.0.0.0/24, dst: 10.0.0.0/24, remark: "OSPF unicast"}
+      - {seq: 20, action: permit, protocol: tcp, dst: zone:web, dst_port: 80}
+      - {seq: 30, action: permit, protocol: tcp, dst: zone:web, dst_port: 443}
+      - {seq: 40, action: permit, protocol: icmp, dst: zone:web}
+      - {seq: 50, action: deny, protocol: ip, dst: zone:dc-private}
+      - {seq: 1000, action: permit, protocol: ip}
+
+  # ---- hq-dc: traffic leaving each server segment ----
+  - name: WEB-IN
+    device: hq-dc
+    interfaces: [Ethernet3]
+    rules:
+      - {seq: 5, action: deny, protocol: ip, src: zone:web, dst: zone:db}
+      - {seq: 10, action: permit, protocol: tcp, src: zone:web, src_port: 80, remark: "http replies"}
+      - {seq: 20, action: permit, protocol: tcp, src: zone:web, src_port: 443, remark: "https replies"}
+      - {seq: 30, action: permit, protocol: tcp, src: zone:web, dst: zone:app, dst_port: 8080}
+      - {seq: 40, action: permit, protocol: icmp, src: zone:web}
+      - {seq: 1000, action: deny, protocol: ip}
+
+  - name: APP-IN
+    device: hq-dc
+    interfaces: [Ethernet4]
+    rules:
+      - {seq: 10, action: permit, protocol: tcp, src: zone:app, src_port: 8080, dst: zone:web, remark: "replies to web"}
+      - {seq: 20, action: permit, protocol: tcp, src: zone:app, dst: zone:db, dst_port: 5432}
+      - {seq: 30, action: permit, protocol: icmp, src: zone:app}
+      - {seq: 1000, action: deny, protocol: ip}
+
+  - name: DB-IN
+    device: hq-dc
+    interfaces: [Ethernet5]
+    rules:
+      - {seq: 10, action: permit, protocol: tcp, src: zone:db, src_port: 5432, dst: zone:app, remark: "replies to app"}
+      - {seq: 20, action: permit, protocol: icmp, src: zone:db, dst: zone:app}
+      - {seq: 1000, action: deny, protocol: ip}
+
+  # ---- branches: traffic leaving each office ----
+  - name: BR1-USERS-IN
+    device: br1
+    interfaces: [Ethernet2]
+    rules:
+      - {seq: 10, action: permit, protocol: tcp, src: zone:branch1, dst: zone:web, dst_port: 80}
+      - {seq: 20, action: permit, protocol: tcp, src: zone:branch1, dst: zone:web, dst_port: 443}
+      - {seq: 30, action: permit, protocol: icmp, src: zone:branch1, dst: zone:web}
+      - {seq: 1000, action: deny, protocol: ip}
+
+  - name: BR2-USERS-IN
+    device: br2
+    interfaces: [Ethernet2]
+    rules:
+      - {seq: 10, action: permit, protocol: tcp, src: zone:branch2, dst: zone:web, dst_port: 80}
+      - {seq: 20, action: permit, protocol: tcp, src: zone:branch2, dst: zone:web, dst_port: 443}
+      - {seq: 30, action: permit, protocol: icmp, src: zone:branch2, dst: zone:web}
+      - {seq: 1000, action: deny, protocol: ip}

@@ -1,0 +1,9 @@
+jinja2>=3.1
+pyyaml>=6.0
+pydantic>=2.6
+requests>=2.31
+yamllint>=1.35
+ruff>=0.6
+pybatfish>=2025.1
+pytest>=8.0
+tabulate>=0.9
