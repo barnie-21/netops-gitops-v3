@@ -1,0 +1,59 @@
+---
+# Expected traffic policy v3. ONE list, checked twice:
+#   tests/batfish/  -> on the rendered configs, before deployment (Batfish model)
+#   tests/post/     -> on the live lab, after deployment (real curl between hosts)
+#
+# endpoints.enter = where traffic from that host enters the network (Batfish start location)
+endpoints:
+  inet: {host: inet1, ip: 203.0.113.10, enter: "isp1[Ethernet3]"}
+  web: {host: web1, ip: 198.51.100.10, enter: "hq-dc[Ethernet3]"}
+  app: {host: app1, ip: 10.10.20.10, enter: "hq-dc[Ethernet4]"}
+  db: {host: db1, ip: 10.10.30.10, enter: "hq-dc[Ethernet5]"}
+  user1: {host: user1, ip: 10.20.1.10, enter: "br1[Ethernet2]"}
+  user2: {host: user2, ip: 10.30.1.10, enter: "br2[Ethernet2]"}
+
+flows:
+  # internet
+  - {name: inet-to-web-http, src: inet, dst: web, port: 80, expect: allow}
+  - {name: inet-to-web-https, src: inet, dst: web, port: 443, expect: allow, scheme: https}
+  - {name: inet-to-app-8080, src: inet, dst: app, port: 8080, expect: deny}
+  - {name: inet-to-db-5432, src: inet, dst: db, port: 5432, expect: deny}
+  - {name: inet-to-user1-80, src: inet, dst: user1, port: 80, expect: deny}
+  # data center tiers
+  - {name: web-to-app-8080, src: web, dst: app, port: 8080, expect: allow}
+  - {name: app-to-db-5432, src: app, dst: db, port: 5432, expect: allow}
+  - {name: web-to-db-5432, src: web, dst: db, port: 5432, expect: deny}
+  # branches
+  - {name: user1-to-web-https, src: user1, dst: web, port: 443, expect: allow, scheme: https}
+  - {name: user2-to-web-http, src: user2, dst: web, port: 80, expect: allow}
+  - {name: user1-to-app-8080, src: user1, dst: app, port: 8080, expect: deny}
+  - {name: user2-to-db-5432, src: user2, dst: db, port: 5432, expect: deny}
+  - {name: user1-to-user2-80, src: user1, dst: user2, port: 80, expect: deny}
+
+# Zones the internet must never reach on ANY protocol/port (checked exhaustively by Batfish).
+internet_entry: "isp1[Ethernet3]"
+never_from_internet: [app, db, branch1, branch2]
+
+# ACLs that must never permit anything at all to the db zone (searchFilters).
+db_guards:
+  - [hq-edge, INTERNET-IN]
+  - [hq-dc, DC-IN]
+  - [br1, BR1-USERS-IN]
+  - [br2, BR2-USERS-IN]
+
+# Branch traffic to HQ must use the WAN, never the internet.
+wan_paths:
+  - {src: user1, dst: web, port: 443, must_pass: wan, must_not_pass: [isp1, isp2]}
+  - {src: user2, dst: web, port: 80, must_pass: wan, must_not_pass: [isp1, isp2]}
+
+# What must keep working when something breaks (Batfish simulates the failure).
+failover:
+  - {name: isp1-link-down, interfaces: ["hq-edge[Ethernet1]"], flows: [inet-to-web-http]}
+  - {name: hq-core1-down, nodes: [hq-core1], flows: [inet-to-web-http, user1-to-web-https, web-to-app-8080]}
+  - {name: hq-core2-down, nodes: [hq-core2], flows: [inet-to-web-http, user2-to-web-http]}
+
+# Route-leak rules: what each outside router may learn from us.
+route_leaks:
+  external: [isp1, isp2]
+  may_learn_from_us: [198.51.100.0/24]
+  must_never_learn: [10.0.0.0/8, 172.16.0.0/12]
