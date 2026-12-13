@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Scenario 3 - passes Batfish, breaks the live network, is rolled back automatically.
-# "Clean-up": remove WEB-IN's reply rules because "web only receives traffic". Stateless ACL -> replies die.
+# Demo 3: a change that passes Batfish but breaks the live network, and is rolled back automatically.
 source "$(dirname "$0")/lib.sh"
 start_branch demo/3-tidy-web-acl
 sed -i '/remark: "http replies"/d; /remark: "https replies"/d' intent/acls.yml

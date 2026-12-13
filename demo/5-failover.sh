@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Scenario 5 (v3) - resilience, LIVE: cut the primary ISP link and watch the website stay up via isp2.
-# Batfish predicted this before deploy (tests/batfish/test_failover.py). This is a runtime event, not a
-# config change, so it does not go through Git; the link is restored at the end.
+# Demo 5: cut the link to isp1 and show the website stays up through isp2, then restore the link.
 set -euo pipefail
 LAB=clab-netops3
 web() { docker exec $LAB-inet1 curl -s -o /dev/null -m 3 -w "%{http_code}" http://198.51.100.10/ || true; }

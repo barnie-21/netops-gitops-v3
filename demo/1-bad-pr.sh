@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scenario 1 - a dangerous PR is blocked: "vendor needs the database" opens db:5432 to the internet.
+# Demo 1: a dangerous change ("vendor needs the database") is blocked by Batfish.
 source "$(dirname "$0")/lib.sh"
 start_branch demo/1-vendor-db-access
 insert_after intent/acls.yml "{seq: 1040, action: permit, protocol: icmp, dst: zone:web}" \
