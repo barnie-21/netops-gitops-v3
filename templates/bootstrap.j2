@@ -1,0 +1,10 @@
+! Bootstrap config for Containerlab (rendered by scripts/render.py - do not edit).
+! Only management access + routed ports. Everything else is deployed by the pipeline.
+{% include "_base.j2" %}
+{% for i in interfaces %}
+interface {{ i.name }}
+   description {{ i.description }}
+   no switchport
+!
+{% endfor %}
+end

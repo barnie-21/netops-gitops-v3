@@ -1,0 +1,29 @@
+hostname {{ hostname }}
+!
+service routing protocols model multi-agent
+!
+aaa authorization exec default local
+!
+username {{ admin_user }} privilege 15 role network-admin secret {{ admin_password }}
+!
+vrf instance {{ mgmt.vrf }}
+!
+interface Management0
+   description oob-mgmt
+   vrf {{ mgmt.vrf }}
+   ip address {{ mgmt.ip }}/{{ mgmt.prefix_len }}
+!
+ip routing
+!
+ip route vrf {{ mgmt.vrf }} 0.0.0.0/0 {{ mgmt.gateway }}
+!
+management api http-commands
+   no shutdown
+   !
+   vrf {{ mgmt.vrf }}
+      no shutdown
+!
+management ssh
+   vrf {{ mgmt.vrf }}
+      no shutdown
+!

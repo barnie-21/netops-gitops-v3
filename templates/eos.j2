@@ -1,0 +1,91 @@
+!RANCID-CONTENT-TYPE: arista
+! Full intended config for {{ hostname }} (site {{ site }}) - rendered by scripts/render.py, do not edit.
+! v3 deploys THIS file (eAPI config session), so Batfish verifies exactly what goes to the router.
+{% include "_base.j2" %}
+interface Loopback0
+   description router-id
+   ip address {{ loopback.cidr }}
+!
+{% for i in interfaces %}
+interface {{ i.name }}
+   description {{ i.description }}
+   no switchport
+   ip address {{ i.cidr }}
+{% if i.ospf == "p2p" %}
+   ip ospf network point-to-point
+{% endif %}
+{% if i.acl_in %}
+   ip access-group {{ i.acl_in }} in
+{% endif %}
+!
+{% endfor %}
+{% for acl in acls %}
+ip access-list {{ acl.name }}
+{% for r in acl.rules %}
+   {{ r.eos }}
+{% endfor %}
+!
+{% endfor %}
+{% for pl in prefix_lists %}
+{% for e in pl.entries %}
+ip prefix-list {{ pl.name }} seq {{ loop.index * 10 }} permit {{ e }}
+{% endfor %}
+!
+{% endfor %}
+{% for rm in route_maps %}
+{% for e in rm.entries %}
+route-map {{ rm.name }} {{ e.action }} {{ e.seq }}
+{% if e.match_prefix_list %}
+   match ip address prefix-list {{ e.match_prefix_list }}
+{% endif %}
+{% if e.set_local_preference %}
+   set local-preference {{ e.set_local_preference }}
+{% endif %}
+!
+{% endfor %}
+{% endfor %}
+{% if ospf.enabled %}
+router ospf {{ ospf.process_id }}
+   router-id {{ router_id }}
+{% for i in interfaces if i.ospf == "passive" %}
+   passive-interface {{ i.name }}
+{% endfor %}
+   network {{ loopback.network }} area {{ ospf.area }}
+{% for i in interfaces if i.ospf != "none" %}
+   network {{ i.network }} area {{ ospf.area }}
+{% endfor %}
+{% if ospf.redistribute_bgp %}
+   redistribute bgp
+{% endif %}
+{% if ospf.default_originate %}
+   default-information originate
+{% endif %}
+!
+{% endif %}
+{% if bgp %}
+router bgp {{ bgp.asn }}
+   router-id {{ router_id }}
+{% if bgp.distance_ebgp %}
+   distance bgp {{ bgp.distance_ebgp }} 200 200
+{% endif %}
+{% for n in bgp.neighbors %}
+   neighbor {{ n.ip }} remote-as {{ n.remote_as }}
+   neighbor {{ n.ip }} description {{ n.description }}
+{% if n.route_map_in %}
+   neighbor {{ n.ip }} route-map {{ n.route_map_in }} in
+{% endif %}
+{% if n.route_map_out %}
+   neighbor {{ n.ip }} route-map {{ n.route_map_out }} out
+{% endif %}
+{% endfor %}
+   !
+   address-family ipv4
+{% for n in bgp.neighbors %}
+      neighbor {{ n.ip }} activate
+{% endfor %}
+{% for net in bgp.networks %}
+      network {{ net }}
+{% endfor %}
+!
+{% endif %}
+end
