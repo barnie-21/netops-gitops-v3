@@ -1,0 +1,122 @@
+---
+# v3 enterprise lab: HQ + 2 branches, 2 ISPs, 1 WAN carrier. Run scripts/render.py first (makes lab/startup/).
+#
+#            inet1 (203.0.113.10)
+#              |
+#    isp1 ---- isp2                    external (static configs in lab/external/)
+#       \       /
+#        hq-edge                       HQ  (OSPF area 0 + eBGP to ISPs)
+#        /     \
+#  hq-core1 == hq-core2
+#        \     /    \  /
+#         hq-dc      wan  ------------ external WAN carrier (eBGP)
+#     web app db    /   \
+#                 br1    br2           branches (eBGP to the WAN)
+#                user1   user2
+name: netops3
+
+mgmt:
+  network: netops3-mgmt
+  ipv4-subnet: 172.30.32.0/24
+
+topology:
+  kinds:
+    arista_ceos:
+      image: ceos:4.36.2F
+    linux:
+      # has curl, nc, socat and nginx; HTTP_PORT/HTTPS_PORT pick the nginx ports
+      image: wbitt/network-multitool:alpine-extra
+
+  nodes:
+    # ---- managed by the pipeline (boot with management access only) ----
+    hq-edge: {kind: arista_ceos, mgmt-ipv4: 172.30.32.11, startup-config: startup/hq-edge.cfg}
+    hq-core1: {kind: arista_ceos, mgmt-ipv4: 172.30.32.12, startup-config: startup/hq-core1.cfg}
+    hq-core2: {kind: arista_ceos, mgmt-ipv4: 172.30.32.13, startup-config: startup/hq-core2.cfg}
+    hq-dc: {kind: arista_ceos, mgmt-ipv4: 172.30.32.14, startup-config: startup/hq-dc.cfg}
+    br1: {kind: arista_ceos, mgmt-ipv4: 172.30.32.15, startup-config: startup/br1.cfg}
+    br2: {kind: arista_ceos, mgmt-ipv4: 172.30.32.16, startup-config: startup/br2.cfg}
+
+    # ---- external: other companies' routers, fully configured at boot ----
+    isp1: {kind: arista_ceos, mgmt-ipv4: 172.30.32.21, startup-config: external/isp1.cfg}
+    isp2: {kind: arista_ceos, mgmt-ipv4: 172.30.32.22, startup-config: external/isp2.cfg}
+    wan: {kind: arista_ceos, mgmt-ipv4: 172.30.32.23, startup-config: external/wan.cfg}
+
+    # ---- hosts (MTU 1500 to match cEOS; routes for the lab, default stays on mgmt) ----
+    inet1:
+      kind: linux
+      mgmt-ipv4: 172.30.32.31
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip addr add 203.0.113.10/24 dev eth1
+        - ip route add 198.51.100.0/24 via 203.0.113.1
+        - ip route add 10.0.0.0/8 via 203.0.113.1        # so "internet -> private" tests really cross isp1
+    web1:
+      kind: linux
+      mgmt-ipv4: 172.30.32.32
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip addr add 198.51.100.10/24 dev eth1
+        - ip route add 10.0.0.0/8 via 198.51.100.1
+        - ip route add 203.0.113.0/24 via 198.51.100.1
+    app1:
+      kind: linux
+      mgmt-ipv4: 172.30.32.33
+      env: {HTTP_PORT: "8080", HTTPS_PORT: "8443"}
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip addr add 10.10.20.10/24 dev eth1
+        - ip route add 10.0.0.0/8 via 10.10.20.1
+        - ip route add 198.51.100.0/24 via 10.10.20.1
+        - ip route add 203.0.113.0/24 via 10.10.20.1
+    db1:
+      kind: linux
+      mgmt-ipv4: 172.30.32.34
+      env: {HTTP_PORT: "5432", HTTPS_PORT: "5433"}   # stand-in "database" listening on tcp/5432
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip addr add 10.10.30.10/24 dev eth1
+        - ip route add 10.0.0.0/8 via 10.10.30.1
+        - ip route add 198.51.100.0/24 via 10.10.30.1
+        - ip route add 203.0.113.0/24 via 10.10.30.1
+    user1:
+      kind: linux
+      mgmt-ipv4: 172.30.32.35
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip addr add 10.20.1.10/24 dev eth1
+        - ip route add 10.0.0.0/8 via 10.20.1.1
+        - ip route add 198.51.100.0/24 via 10.20.1.1
+        - ip route add 203.0.113.0/24 via 10.20.1.1
+    user2:
+      kind: linux
+      mgmt-ipv4: 172.30.32.36
+      exec:
+        - ip link set eth1 mtu 1500
+        - ip addr add 10.30.1.10/24 dev eth1
+        - ip route add 10.0.0.0/8 via 10.30.1.1
+        - ip route add 198.51.100.0/24 via 10.30.1.1
+        - ip route add 203.0.113.0/24 via 10.30.1.1
+
+  links:
+    # internet side
+    - endpoints: ["hq-edge:eth1", "isp1:eth1"]
+    - endpoints: ["hq-edge:eth2", "isp2:eth1"]
+    - endpoints: ["isp1:eth2", "isp2:eth2"]
+    - endpoints: ["isp1:eth3", "inet1:eth1"]
+    # HQ
+    - endpoints: ["hq-edge:eth3", "hq-core1:eth1"]
+    - endpoints: ["hq-edge:eth4", "hq-core2:eth1"]
+    - endpoints: ["hq-core1:eth2", "hq-dc:eth1"]
+    - endpoints: ["hq-core2:eth2", "hq-dc:eth2"]
+    - endpoints: ["hq-core1:eth3", "hq-core2:eth3"]
+    - endpoints: ["hq-dc:eth3", "web1:eth1"]
+    - endpoints: ["hq-dc:eth4", "app1:eth1"]
+    - endpoints: ["hq-dc:eth5", "db1:eth1"]
+    # WAN
+    - endpoints: ["hq-core1:eth4", "wan:eth1"]
+    - endpoints: ["hq-core2:eth4", "wan:eth2"]
+    - endpoints: ["wan:eth3", "br1:eth1"]
+    - endpoints: ["wan:eth4", "br2:eth1"]
+    # branches
+    - endpoints: ["br1:eth2", "user1:eth1"]
+    - endpoints: ["br2:eth2", "user2:eth1"]
