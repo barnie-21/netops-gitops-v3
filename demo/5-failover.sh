@@ -5,7 +5,7 @@
 set -euo pipefail
 LAB=clab-netops3
 web() { docker exec $LAB-inet1 curl -s -o /dev/null -m 3 -w "%{http_code}" http://198.51.100.10/ || true; }
-route() { docker exec $LAB-hq-edge Cli -p 15 -c "show ip route 0.0.0.0/0" | grep -E "B E|via" | head -2; }
+route() { echo "   default route: $(docker exec $LAB-hq-edge Cli -p 15 -c "show ip route 0.0.0.0/0" | grep -m1 'via' | sed 's/^ *//')"; }
 
 echo "== before: website from the internet -> $(web)"; route
 echo "== cutting hq-edge Ethernet1 (link to isp1)"
