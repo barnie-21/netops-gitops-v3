@@ -1,0 +1,11 @@
+{
+  "id": "SIEM-2026-0414",
+  "type": "ssh_bruteforce",
+  "src_ip": "198.51.100.77",
+  "target": "10.10.10.10",
+  "failures": 26,
+  "usernames": ["admin", "root", "backup", "svc-web", "www"],
+  "window_seconds": 300,
+  "success_after_failures": true,
+  "threat_intel_match": false
+}

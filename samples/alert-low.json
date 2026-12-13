@@ -1,0 +1,11 @@
+{
+  "id": "SIEM-2026-0415",
+  "type": "ssh_bruteforce",
+  "src_ip": "198.51.100.20",
+  "target": "10.10.10.10",
+  "failures": 4,
+  "usernames": ["alice"],
+  "window_seconds": 600,
+  "success_after_failures": false,
+  "threat_intel_match": false
+}

@@ -1,0 +1,71 @@
+---
+# Stages 4-6: after a merge to main, deploy -> live post-checks -> keep, or roll back automatically.
+name: deploy
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - "inventory/**"
+      - "intent/**"
+      - "templates/**"
+      - "scripts/**"
+      - "tests/policy.yml"
+      - "tests/post/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: deploy  # never two deployments at once
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy-verify-rollback
+    runs-on: [self-hosted, netops3]
+    env:
+      NETCONF_USER: ${{ secrets.NETCONF_USER }}
+      NETCONF_PASS: ${{ secrets.NETCONF_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Python environment
+        run: |
+          [ -x "$HOME/.venvs/netops3/bin/python" ] || python3 -m venv "$HOME/.venvs/netops3"
+          "$HOME/.venvs/netops3/bin/pip" install -q -r requirements.txt
+          echo "$HOME/.venvs/netops3/bin" >> "$GITHUB_PATH"
+
+      - name: Render
+        run: python scripts/render.py
+
+      - name: "4-6. Checkpoint, site-by-site deploy with commit timers, checks, keep or roll back"
+        id: deploy
+        run: python scripts/pipeline_deploy.py
+
+      - name: Deployment report
+        if: always()
+        run: cat build/deploy-report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Rolled back - open a revert PR so main matches the network again
+        if: failure() && steps.deploy.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "netops-pipeline"
+          git config user.email "netops-pipeline@users.noreply.github.com"
+          short="${GITHUB_SHA::7}"
+          git switch -c "revert-$short"
+          if [ "$(git rev-list --parents -n1 "$GITHUB_SHA" | wc -w)" -gt 2 ]; then
+            git revert --no-edit -m 1 "$GITHUB_SHA"
+          else
+            git revert --no-edit "$GITHUB_SHA"
+          fi
+          git push origin "revert-$short"
+          gh pr create --base main --head "revert-$short" \
+            --title "Revert $short: failed live post-checks (network was auto-rolled back)" \
+            --body-file build/deploy-report.md

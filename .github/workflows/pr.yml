@@ -1,0 +1,67 @@
+---
+# Stages 1-3: every pull request to main is linted, rendered and verified by Batfish.
+# Branch protection makes the "verify" check required, so a failing PR cannot be merged.
+name: pr-checks
+
+"on":
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: [self-hosted, netops3]  # runner inside WSL: the lab and Batfish are local
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Python environment
+        run: |
+          [ -x "$HOME/.venvs/netops3/bin/python" ] || python3 -m venv "$HOME/.venvs/netops3"
+          "$HOME/.venvs/netops3/bin/pip" install -q -r requirements.txt
+          echo "$HOME/.venvs/netops3/bin" >> "$GITHUB_PATH"
+
+      - name: "1. Lint: yamllint, ruff, schema + cross-file checks"
+        run: |
+          yamllint .
+          ruff check scripts tests
+          python scripts/render.py --check
+
+      - name: "2. Render candidate (this PR)"
+        run: python scripts/render.py
+
+      - name: "2b. Render base (main) for the differential check"
+        run: |
+          base="$RUNNER_TEMP/base"
+          rm -rf "$base"; git worktree prune
+          git worktree add --detach "$base" "origin/${{ github.base_ref }}"
+          (cd "$base" && python scripts/render.py > /dev/null)
+          echo "BASE_SNAPSHOT=$base/build/snapshot" >> "$GITHUB_ENV"
+
+      - name: "3. Batfish pre-deployment verification"
+        run: python -m pytest tests/batfish -q -p no:cacheprovider
+
+      - name: Post results on the pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=build/batfish-report.md
+          mkdir -p build
+          [ -f "$f" ] || printf '## 🔒 Checks FAILED before Batfish ran\nLint or render failed - merge blocked. See the job log.\n' > "$f"
+          printf '\n[Full job log](%s/%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$f"
+          cat "$f" >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file "$f"
+
+      - name: Clean up base worktree
+        if: always()
+        run: git worktree remove --force "$RUNNER_TEMP/base" || true

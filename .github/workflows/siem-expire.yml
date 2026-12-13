@@ -1,0 +1,67 @@
+---
+# Stretch goal: guaranteed expiry of SIEM blocks.
+# render.py never renders an expired block, so re-deploying main removes it from the routers on time.
+# A clean-up PR then deletes the expired entries from intent/blocklist.yml.
+name: siem-expire
+
+"on":
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: deploy  # shares the lock with normal deployments
+  cancel-in-progress: false
+
+jobs:
+  expire:
+    runs-on: [self-hosted, netops3]
+    env:
+      NETCONF_USER: ${{ secrets.NETCONF_USER }}
+      NETCONF_PASS: ${{ secrets.NETCONF_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python environment
+        run: |
+          [ -x "$HOME/.venvs/netops3/bin/python" ] || python3 -m venv "$HOME/.venvs/netops3"
+          "$HOME/.venvs/netops3/bin/pip" install -q -r requirements.txt
+          echo "$HOME/.venvs/netops3/bin" >> "$GITHUB_PATH"
+
+      - name: Any expired blocks?
+        id: check
+        run: |
+          set +e
+          python scripts/siem/expire_blocks.py; rc=$?
+          set -e
+          branch="siem/expire-$(date -u +%Y%m%d)"
+          already=$(git ls-remote --heads origin "$branch" | wc -l)
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          if [ "$rc" = 3 ] && [ "$already" = 0 ]; then echo "expired=yes" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Re-deploy main without the expired blocks
+        if: steps.check.outputs.expired == 'yes'
+        run: |
+          python scripts/render.py
+          python scripts/pipeline_deploy.py
+          cat build/deploy-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean-up PR for intent/blocklist.yml
+        if: steps.check.outputs.expired == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "netops-pipeline"
+          git config user.email "netops-pipeline@users.noreply.github.com"
+          git switch -c "${{ steps.check.outputs.branch }}"
+          python scripts/siem/expire_blocks.py --remove || true
+          git add intent/blocklist.yml audit/
+          git commit -m "SIEM: remove expired blocks"
+          git push origin "${{ steps.check.outputs.branch }}"
+          gh pr create --base main --head "${{ steps.check.outputs.branch }}" \
+            --title "SIEM: remove expired blocks (already removed from the routers)" \
+            --body "Expired entries were already dropped from the routers by a re-deploy of main. This PR removes them from the file."

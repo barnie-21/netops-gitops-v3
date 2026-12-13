@@ -1,0 +1,11 @@
+{
+  "id": "SIEM-2026-0413",
+  "type": "http_auth_failures",
+  "src_ip": "203.0.113.50",
+  "target": "10.10.10.10",
+  "failures": 80,
+  "usernames": ["healthcheck"],
+  "window_seconds": 120,
+  "success_after_failures": false,
+  "threat_intel_match": false
+}

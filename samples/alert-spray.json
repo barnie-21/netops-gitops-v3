@@ -1,0 +1,11 @@
+{
+  "id": "SIEM-2026-0412",
+  "type": "ssh_bruteforce",
+  "src_ip": "203.0.113.10",
+  "target": "10.10.10.10",
+  "failures": 37,
+  "usernames": ["root", "admin", "oracle", "postgres", "ubuntu", "test", "deploy", "git", "jenkins"],
+  "window_seconds": 240,
+  "success_after_failures": false,
+  "threat_intel_match": false
+}
