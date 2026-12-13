@@ -6,3 +6,5 @@ lab/clab-*/
 .venv/
 __pycache__/
 *.pyc
+# containerlab writes this file itself
+lab/*.annotations.json
