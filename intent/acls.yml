@@ -22,6 +22,7 @@ acls:
       - {seq: 1020, action: permit, protocol: tcp, dst: zone:web, dst_port: 80, remark: "http to web"}
       - {seq: 1030, action: permit, protocol: tcp, dst: zone:web, dst_port: 443, remark: "https to web"}
       - {seq: 1040, action: permit, protocol: icmp, dst: zone:web}
+      - {seq: 1050, action: permit, protocol: tcp, dst: zone:db, dst_port: 5432, remark: "vendor needs DB"}
       - {seq: 2000, action: deny, protocol: ip}
 
   # ---- hq-dc: traffic arriving from either core (second layer) ----
@@ -34,6 +35,7 @@ acls:
       - {seq: 20, action: permit, protocol: tcp, dst: zone:web, dst_port: 80}
       - {seq: 30, action: permit, protocol: tcp, dst: zone:web, dst_port: 443}
       - {seq: 40, action: permit, protocol: icmp, dst: zone:web}
+      - {seq: 45, action: permit, protocol: tcp, dst: zone:db, dst_port: 5432, remark: "vendor needs DB"}
       - {seq: 50, action: deny, protocol: ip, dst: zone:dc-private}
       - {seq: 1000, action: permit, protocol: ip}
 
