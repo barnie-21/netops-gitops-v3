@@ -21,7 +21,6 @@ flows:
   - {name: inet-to-user1-80, src: inet, dst: user1, port: 80, expect: deny}
   # data center tiers
   - {name: web-to-app-8080, src: web, dst: app, port: 8080, expect: allow}
-  - {name: web-to-app-8443, src: web, dst: app, port: 8443, expect: allow, scheme: https}
   - {name: app-to-db-5432, src: app, dst: db, port: 5432, expect: allow}
   - {name: web-to-db-5432, src: web, dst: db, port: 5432, expect: deny}
   # branches

@@ -4,9 +4,4 @@
 # time and removed by scripts/siem/expire_blocks.py (scheduled workflow).
 acl: INTERNET-IN
 max_blocks: 99
-blocks:
-  - prefix: 203.0.113.10/32
-    created: '2026-12-16T22:06:01Z'
-    expires: '2026-12-16T22:21:01Z'
-    reason: 'password spraying: 37 failures across 9 usernames in 240s; offence #1 -> blocked for 15m'
-    alert_id: SIEM-2026-0412
+blocks: []
