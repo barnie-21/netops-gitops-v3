@@ -43,6 +43,8 @@ acls:
     interfaces: [Ethernet3]
     rules:
       - {seq: 5, action: deny, protocol: ip, src: zone:web, dst: zone:db}
+      - {seq: 10, action: permit, protocol: tcp, src: zone:web, src_port: 80, remark: "http replies"}
+      - {seq: 20, action: permit, protocol: tcp, src: zone:web, src_port: 443, remark: "https replies"}
       - {seq: 30, action: permit, protocol: tcp, src: zone:web, dst: zone:app, dst_port: 8080}
       - {seq: 35, action: permit, protocol: tcp, src: zone:web, dst: zone:app, dst_port: 8443, remark: "TLS to app"}
       - {seq: 40, action: permit, protocol: icmp, src: zone:web}
