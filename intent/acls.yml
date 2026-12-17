@@ -46,6 +46,7 @@ acls:
       - {seq: 10, action: permit, protocol: tcp, src: zone:web, src_port: 80, remark: "http replies"}
       - {seq: 20, action: permit, protocol: tcp, src: zone:web, src_port: 443, remark: "https replies"}
       - {seq: 30, action: permit, protocol: tcp, src: zone:web, dst: zone:app, dst_port: 8080}
+      - {seq: 35, action: permit, protocol: tcp, src: zone:web, dst: zone:app, dst_port: 8443, remark: "TLS to app"}
       - {seq: 40, action: permit, protocol: icmp, src: zone:web}
       - {seq: 1000, action: deny, protocol: ip}
 
@@ -54,6 +55,7 @@ acls:
     interfaces: [Ethernet4]
     rules:
       - {seq: 10, action: permit, protocol: tcp, src: zone:app, src_port: 8080, dst: zone:web, remark: "replies to web"}
+      - {seq: 15, action: permit, protocol: tcp, src: zone:app, src_port: 8443, dst: zone:web, remark: "TLS replies"}
       - {seq: 20, action: permit, protocol: tcp, src: zone:app, dst: zone:db, dst_port: 5432}
       - {seq: 30, action: permit, protocol: icmp, src: zone:app}
       - {seq: 1000, action: deny, protocol: ip}
